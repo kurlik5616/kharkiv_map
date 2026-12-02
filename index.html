@@ -22,6 +22,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);
 #bar{padding:6px 8px 2px;background:var(--bg);z-index:5}
 .row{display:flex;gap:6px;overflow-x:auto;padding:3px 0;scrollbar-width:none}
 .row::-webkit-scrollbar{display:none}
+.row[hidden]{display:none}
 .chip{flex:0 0 auto;padding:8px 13px;border-radius:17px;background:var(--sec);color:var(--fg);
   font-size:14px;border:0;white-space:nowrap;font-family:inherit}
 .chip.on{background:var(--btn);color:var(--btnfg)}
@@ -66,11 +67,12 @@ body.dark .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.95)
 const TYPES = [
   ["shahed","р.шахед"],["o_shahed","шахед"],["missile","ракета"],["uav","развед БПЛА"],
   ["kab","каб"],["other","ударный БПЛА"],["fpv","fpv-дрон"],["Molnia","молния"],
-  ["Activnost_puskovih","активность пусковых"],["aviation_nadBNR","авиация над БНР"],["dalee","курс далее"]
+  ["Activnost_puskovih","активность пусковых"],["aviation_nadBNR","авиация над БНР"]
 ];
 // Типы, для которых место на карте не нужно (отправляются сразу после выбора)
-const NO_PLACE = new Set(["Activnost_puskovih","aviation_nadBNR",]);
+const NO_PLACE = new Set(["Activnost_puskovih","aviation_nadBNR"]);
 const COUNTS = ["1","2","3","4+"];
+
 
 // Точки: [код, название, широта, долгота, "c" = город / "o" = пригород и область]
 // Координаты ПРИБЛИЗИТЕЛЬНЫЕ. Поправь их через режим правки (см. инструкцию):
@@ -180,7 +182,7 @@ if (tg) {
 function load(k, d){ try { return localStorage.getItem(k) || d; } catch(e){ return d; } }
 function save(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
 
-const state = { type: load('type',''), count: load('count','1'), place: null };
+const state = { type: load('type',''), count: load('count','1'), place: null, course: false };
 if (!TYPES.some(t => t[0] === state.type)) state.type = '';
 if (!COUNTS.includes(state.count)) state.count = '1';
 
@@ -208,6 +210,13 @@ COUNTS.forEach(c => {
 });
 cityChip = mkChip('🏙 на город', () => pick('gorod'));
 document.getElementById('opts').appendChild(cityChip);
+
+// «Курс далее»: переключатель. Включил, потом тыкни точку: «..., курс далее на ХТЗ»
+const courseChip = mkChip('➡️ Курс далее', () => {
+  state.course = !state.course;
+  refresh();
+});
+document.getElementById('opts').appendChild(courseChip);
 
 /* --- карта --- */
 const map = L.map('map', {zoomControl: false, minZoom: 8, maxZoom: 15}).setView([49.995, 36.27], 11);
@@ -247,13 +256,15 @@ function summary(){
   if (NO_PLACE.has(state.type)) return t[1];
   if (!state.place) return null;
   const cnt = state.count !== '1' ? ' ×' + state.count : '';
-  return t[1] + cnt + ' → ' + PLACE_NAME[state.place];
+  const course = state.course ? ', курс далее' : '';
+  return t[1] + cnt + course + ' → ' + PLACE_NAME[state.place];
 }
 
 function refresh(){
   for (const c in typeChips) typeChips[c].classList.toggle('on', c === state.type);
   for (const c in countChips) countChips[c].classList.toggle('on', c === state.count);
   cityChip.classList.toggle('on', state.place === 'gorod');
+  courseChip.classList.toggle('on', state.course);
   for (const c in markers) {
     const el = markers[c].getElement();
     if (el) el.classList.toggle('sel', c === state.place);
@@ -281,7 +292,8 @@ function send(){
   tg.sendData(JSON.stringify({
     t: state.type,
     p: NO_PLACE.has(state.type) ? null : state.place,
-    c: state.count
+    c: state.count,
+    k: NO_PLACE.has(state.type) ? false : state.course
   }));
 }
 if (tg) tg.MainButton.onClick(send);
